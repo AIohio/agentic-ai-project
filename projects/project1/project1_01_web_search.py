@@ -7,6 +7,7 @@ Setup:
     export ANTHROPIC_API_KEY=your_key_here
 
 Run:
+
     python project1_01_web_search.py
 """
 
@@ -19,8 +20,11 @@ Reads: ANTHROPIC_API_KEY. Uses the Messages API with tool use.
 Run:   python research_agent.py "Your question here"
 
 """
+
 import json
+
 import os
+
 import sys
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -29,6 +33,7 @@ import anthropic
 import httpx
 
 MODEL = "claude-sonnet-4-5"
+
 MAX_STEPS = 10
 SYSTEM_PROMPT = (
 
@@ -40,6 +45,7 @@ SYSTEM_PROMPT = (
 # ---------- Tool definitions ----------
 
 def web_search(query: str) -> dict[str, Any]:
+
     """Search the web via a public SerpAPI-compatible endpoint."""
     r = httpx.get(
         "https://api.search.brave.com/res/v1/web/search",
@@ -50,6 +56,7 @@ def web_search(query: str) -> dict[str, Any]:
     r.raise_for_status()
     results = r.json().get("web", {}).get("results", [])
     return {
+    
         "results": [
             {"title": x["title"], "url": x["url"], "snippet": x.get("description", "")}
             for x in results[:5]
@@ -66,9 +73,13 @@ def fetch_page(url: str) -> dict[str, Any]:
     except httpx.HTTPError as e:
         return {"error": f"fetch failed: {e}"}
     # Crude HTML-to-text: readers in production should use trafilatura.
+    
     import re
+    
     text = re.sub(r"<[^>]+>", " ", r.text)
+    
     text = re.sub(r"\s+", " ", text).strip()
+    
     return {"url": str(r.url), "text": text[:8000]}
 
 
@@ -78,9 +89,11 @@ def final_answer(answer: str, sources: list[str], confidence: str) -> dict[str, 
 
 
 TOOLS: dict[str, Callable[..., Any]] = {
+
     "web_search": web_search,
     "fetch_page": fetch_page,
     "final_answer": final_answer,
+    
 }
 
 TOOL_SCHEMAS = [
@@ -92,27 +105,34 @@ TOOL_SCHEMAS = [
             "type": "object",
             "properties": {"query": {"type": "string"}},
             "required": ["query"],
+            
         },
     },
     {
+    
         "name": "fetch_page",
         "description": "Fetch the text content of a web page by URL.",
         "input_schema": {
+        
             "type": "object",
             "properties": {"url": {"type": "string"}},
             "required": ["url"],
+            
         },
     },
     {
 
         "name": "final_answer",
+        
         "description": (
             "Emit the final answer. Confidence must be 'high', 'medium', or 'low'. "
             "Sources must be the URLs relied on."
         ),
         "input_schema": {
+        
             "type": "object",
             "properties": {
+            
                 "answer": {"type": "string"},
                 "sources": {"type": "array", "items": {"type": "string"}},
                 "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
@@ -123,9 +143,11 @@ TOOL_SCHEMAS = [
 ]
 
 
+
 # ---------- The loop ----------
 
 @dataclass
+
 class RunResult:
     status: str                      # "answered" | "budget_exceeded" | "halted"
     answer: str | None = None
@@ -140,11 +162,13 @@ def run(question: str) -> RunResult:
 
     for step in range(1, MAX_STEPS + 1):
         resp = client.messages.create(
+        
             model=MODEL,
             max_tokens=1024,
             system=SYSTEM_PROMPT,
             tools=TOOL_SCHEMAS,
             messages=messages,
+            
         )
         messages.append({"role": "assistant", "content": resp.content})
 
@@ -157,30 +181,38 @@ def run(question: str) -> RunResult:
         for tu in tool_uses:
             if tu.name == "final_answer":
                 return RunResult(
+                
                     status="answered",
                     answer=tu.input["answer"],
                     sources=tu.input["sources"],
                     confidence=tu.input["confidence"],
                     steps=step,
+                    
                 )
-
+                
             try:
                 out = TOOLS[tu.name](**tu.input)
             except Exception as e:
                 out = {"error": f"{type(e).__name__}: {e}"}
             tool_results.append({
+            
                 "type": "tool_result",
                 "tool_use_id": tu.id,
                 "content": json.dumps(out)[:8000],
+                
             })
+            
         messages.append({"role": "user", "content": tool_results})
 
     return RunResult(status="budget_exceeded", steps=MAX_STEPS)
 
 
 if __name__ == "__main__":
+
     if len(sys.argv) < 2:
         print("usage: research_agent.py 'your question'", file=sys.stderr)
         sys.exit(2)
+        
     result = run(" ".join(sys.argv[1:]))
+    
     print(json.dumps(result.__dict__, indent=2))
