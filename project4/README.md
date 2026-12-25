@@ -1,4 +1,4 @@
-Project 11 — Multi-Agent Systems
+Project 4 — Multi-Agent Systems
 Files
 •	project04_01_supervisor_worker.py
 •	project04_02_pipeline_typed.py
