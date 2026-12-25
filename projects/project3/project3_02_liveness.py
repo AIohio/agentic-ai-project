@@ -1,4 +1,6 @@
+
 """
+
 Deployment and SRE — Example 2, June 2026, updated.
 
 Setup:
@@ -7,8 +9,10 @@ Setup:
 
 Run:
     python project3_02_liveness.py
+    
 """
 # Tested with Python 3.11, flask==3.0.2, openai==1.14.0
+
 # Three-tier health check implementation for production agents
 
 from flask import Flask, jsonify
@@ -23,20 +27,25 @@ STARTUP_TIME = time.time()
 
 
 @app.route('/health/live')
+
 def liveness():
+    
     """Liveness probe: is the process alive and not deadlocked?
     
     Called every 10s by Kubernetes. Should return in < 100ms.
     Restart the pod if this fails.
     """
     return jsonify({
+        
         'status': 'alive',
         'uptime_seconds': int(time.time() - STARTUP_TIME),
     }), 200
 
 
 @app.route('/health/ready')
+
 def readiness():
+    
     """Readiness probe: are all dependencies available?
     
     Called before routing traffic to a new instance.
@@ -46,21 +55,25 @@ def readiness():
     all_ok = True
     
     # Check LLM provider reachability (lightweight ping, not a completion call)
+    
     try:
         resp = http.get('https://api.openai.com/v1/models',
                         headers={'Authorization': f'Bearer {client.api_key}'},
                         timeout=5)
         checks['llm_provider'] = {'ok': resp.status_code == 200, 'latency_ms': 0}
+        
     except Exception as e:
         checks['llm_provider'] = {'ok': False, 'error': str(e)}
         all_ok = False
     
     # Check database/cache connectivity
+    
     try:
         import redis
         r = redis.Redis()
         r.ping()
         checks['cache'] = {'ok': True}
+        
     except Exception as e:
         checks['cache'] = {'ok': False, 'error': str(e)}
         # Cache failure is non-fatal if we have fallback
@@ -80,6 +93,7 @@ def deep_health():
     start = time.time()
     
     try:
+        
         # Canary test: a simple, stable question with a deterministic correct answer
         response = client.chat.completions.create(
             model='gpt-4o',
@@ -98,6 +112,7 @@ def deep_health():
         is_correct = '4' in answer
         
         return jsonify({
+            
             'status': 'healthy' if is_correct else 'degraded',
             'test_passed': is_correct,
             'latency_ms': int(latency_ms),
@@ -105,12 +120,15 @@ def deep_health():
         }), 200 if is_correct else 503
     
     except Exception as e:
+        
         return jsonify({
+            
             'status': 'unhealthy',
             'error': str(e),
             'latency_ms': int((time.time() - start) * 1000),
         }), 503
 
 if __name__ == '__main__':
+    
     import asyncio
     asyncio.run(liveness())
